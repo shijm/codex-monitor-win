@@ -89,9 +89,11 @@ public sealed class AccountCardViewModel : ObservableObject
             }
 
             return State.Snapshot.Windows.Select(window => new UsageMetricViewModel(
+                window.Id,
                 window.Title,
                 $"{window.RemainingPercent}%",
                 window.RemainingPercent,
+                window.Id == "secondary" ? "#6F9F8F" : "#4F83A8",
                 $"重置 {window.ResetAt.LocalDateTime:g}")).ToList();
         }
     }
@@ -132,4 +134,10 @@ public sealed class AccountCardViewModel : ObservableObject
     }
 }
 
-public sealed record UsageMetricViewModel(string Title, string RemainingText, int RemainingPercent, string ResetText);
+public sealed record UsageMetricViewModel(
+    string Id,
+    string Title,
+    string RemainingText,
+    int RemainingPercent,
+    string ProgressBrush,
+    string ResetText);

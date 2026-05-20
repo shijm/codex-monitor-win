@@ -178,16 +178,57 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public async Task SwitchAccountAsync(string accountKey)
     {
+        var account = Accounts.FirstOrDefault(item => item.AccountKey == accountKey);
+        var title = account?.DisplayName ?? "选中的账号";
+        var processes = GetRunningCodexProcesses();
+        var previousAccountKey = (_lastRegistry ?? _authStore.LoadRegistry()).ActiveAccountKey;
         try
         {
+            if (account?.IsActive == true)
+            {
+                AppDialogService.ShowInfo("已经是当前账号", $"{title} 已经是当前使用的账号。");
+                return;
+            }
+
+            if (!ConfirmSwitchAccount(title, processes, out var launchPaths))
+            {
+                return;
+            }
+
             _lastRegistry = _authStore.SwitchToAccount(accountKey);
             RebuildAccountsFromRegistry(_lastRegistry);
-            await PromptRestartCodexAfterSwitchAsync(accountKey);
+
+            if (processes.Count > 0)
+            {
+                try
+                {
+                    await RestartCodexAfterConfirmedSwitchAsync(processes, launchPaths, title);
+                }
+                catch (Exception ex)
+                {
+                    RestorePreviousAccountAfterRestartFailure(previousAccountKey, accountKey, title, ex);
+                    return;
+                }
+            }
+            else
+            {
+                AppDialogService.ShowInfo(
+                    "账号已切换",
+                    $"已切换到 {title}。\n\n当前没有检测到正在运行的 Codex。下次启动 Codex 时会使用这个账号。");
+            }
+
             await RefreshAccountAsync(accountKey);
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "切换账号失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppDialogService.ShowWarning("切换账号失败", ex.Message);
+        }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
         }
     }
 
@@ -195,11 +236,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var account = Accounts.FirstOrDefault(item => item.AccountKey == accountKey);
         var title = account?.DisplayName ?? accountKey;
-        var result = System.Windows.MessageBox.Show(
-            $"确定要删除这个账号吗？\n\n{title}\n\n删除后会移除这个账号的 registry 记录和 auth 快照，此操作无法撤销。",
+        var result = AppDialogService.Confirm(
             "确认删除账号",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            $"确定要删除这个账号吗？\n\n{title}\n\n删除后会移除这个账号的 registry 记录和 auth 快照，此操作无法撤销。",
+            AppDialogKind.Danger);
 
         if (result != MessageBoxResult.Yes)
         {
@@ -214,7 +254,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "删除账号失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppDialogService.ShowWarning("删除账号失败", ex.Message);
         }
 
         return Task.CompletedTask;
@@ -546,58 +586,77 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task PromptRestartCodexAfterSwitchAsync(string accountKey)
+    private static bool ConfirmSwitchAccount(
+        string title,
+        IReadOnlyCollection<Process> processes,
+        out IReadOnlyCollection<string> launchPaths)
     {
-        var account = Accounts.FirstOrDefault(item => item.AccountKey == accountKey);
-        var title = account?.DisplayName ?? "选中的账号";
-        var processes = GetRunningCodexProcesses();
-        if (processes.Count == 0)
+        launchPaths = CollectLaunchPaths(processes);
+        if (processes.Count > 0 && launchPaths.Count == 0)
         {
-            System.Windows.MessageBox.Show(
-                $"已切换到 {title}。\n\n当前没有检测到正在运行的 Codex。下次启动 Codex 时会使用新账号。",
-                "账号已切换",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
+            AppDialogService.ShowWarning(
+                "无法自动重启 Codex",
+                $"Codex 正在运行，但没有找到可用于重新启动 Codex 的程序路径。\n\n为了避免界面显示的账号与 Codex 实际使用的账号不一致，本次未切换到 {title}。请关闭 Codex 后再切换。");
+            return false;
         }
 
-        var result = System.Windows.MessageBox.Show(
-            $"已切换到 {title}。\n\nCodex 正在运行，需要重启后才会读取新的账号信息。\n\n是否马上重启 Codex？",
-            "账号已切换",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information);
+        var result = processes.Count > 0
+            ? AppDialogService.Confirm(
+                "切换并重启 Codex",
+                $"将切换到 {title}。\n\n重要：Codex 正在运行。确认后会先切换账号，然后立即重启 Codex，让 Codex 实际使用的账号与界面显示保持一致。\n\n是否继续？",
+                AppDialogKind.Warning,
+                "切换并重启")
+            : AppDialogService.Confirm(
+                "确认切换账号",
+                $"将切换到 {title}。\n\n当前没有检测到正在运行的 Codex，切换后下次启动 Codex 会使用这个账号。\n\n是否继续？",
+                AppDialogKind.Info,
+                "切换");
 
-        if (result != MessageBoxResult.Yes)
-        {
-            return;
-        }
+        return result == MessageBoxResult.Yes;
+    }
 
-        try
+    private static async Task RestartCodexAfterConfirmedSwitchAsync(
+        IReadOnlyCollection<Process> processes,
+        IReadOnlyCollection<string> launchPaths,
+        string title)
+    {
+        await RestartCodexAsync(processes, launchPaths);
+        AppDialogService.ShowInfo(
+            "切换完成",
+            $"已切换到 {title}，并已重启 Codex。\n\nCodex 重新打开后会使用这个账号。");
+    }
+
+    private void RestorePreviousAccountAfterRestartFailure(
+        string? previousAccountKey,
+        string attemptedAccountKey,
+        string attemptedTitle,
+        Exception restartException)
+    {
+        if (!string.IsNullOrWhiteSpace(previousAccountKey) &&
+            !string.Equals(previousAccountKey, attemptedAccountKey, StringComparison.Ordinal))
         {
-            var restarted = await RestartCodexAsync(processes);
-            System.Windows.MessageBox.Show(
-                restarted
-                    ? "已尝试重启 Codex，新账号应该会在重新打开后生效。"
-                    : "已切换账号，但没有找到可用于重新启动 Codex 的程序路径。请手动重启 Codex。",
-                "重启 Codex",
-                MessageBoxButton.OK,
-                restarted ? MessageBoxImage.Information : MessageBoxImage.Warning);
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show(
-                $"账号已切换，但自动重启 Codex 失败。\n\n{ex.Message}\n\n请手动重启 Codex 让新账号生效。",
-                "重启 Codex 失败",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-        }
-        finally
-        {
-            foreach (var process in processes)
+            try
             {
-                process.Dispose();
+                _lastRegistry = _authStore.SwitchToAccount(previousAccountKey);
+                RebuildAccountsFromRegistry(_lastRegistry);
+                var restored = Accounts.FirstOrDefault(item => item.AccountKey == previousAccountKey)?.DisplayName ?? "原账号";
+                AppDialogService.ShowWarning(
+                    "切换未完成",
+                    $"已尝试切换到 {attemptedTitle}，但自动重启 Codex 失败。\n\n{restartException.Message}\n\n为了避免界面显示的账号与 Codex 实际使用的账号不一致，已恢复为 {restored}。");
+                return;
+            }
+            catch (Exception rollbackException)
+            {
+                AppDialogService.ShowWarning(
+                    "切换状态需要检查",
+                    $"已尝试切换到 {attemptedTitle}，但自动重启 Codex 失败，恢复原账号时也遇到问题。\n\n重启错误：{restartException.Message}\n\n恢复错误：{rollbackException.Message}\n\n请手动检查 Codex 账号状态。");
+                return;
             }
         }
+
+        AppDialogService.ShowWarning(
+            "重启 Codex 失败",
+            $"账号已切换到 {attemptedTitle}，但自动重启 Codex 失败。\n\n{restartException.Message}\n\n请手动重启 Codex，让它读取当前界面显示的账号。");
     }
 
     private static List<Process> GetRunningCodexProcesses()
@@ -607,16 +666,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             .ToList();
     }
 
-    private static async Task<bool> RestartCodexAsync(IReadOnlyCollection<Process> processes)
+    private static async Task RestartCodexAsync(
+        IReadOnlyCollection<Process> processes,
+        IReadOnlyCollection<string> launchPaths)
     {
-        var launchPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in processes)
+        if (launchPaths.Count == 0)
         {
-            var path = TryGetProcessPath(process);
-            if (!string.IsNullOrWhiteSpace(path))
-            {
-                launchPaths.Add(path);
-            }
+            throw new InvalidOperationException("没有找到可用于重新启动 Codex 的程序路径。");
         }
 
         foreach (var process in processes)
@@ -645,8 +701,40 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
             catch
             {
-                // If Codex refuses to close, still try launching a fresh instance below.
+                // Fall through and force the old process to exit so Codex cannot keep using the previous account.
             }
+        }
+
+        foreach (var process in processes)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }
+            catch
+            {
+                // Continue launching a fresh Codex instance if possible.
+            }
+        }
+
+        var stillRunning = processes.Where(process =>
+        {
+            try
+            {
+                return !process.HasExited;
+            }
+            catch
+            {
+                return false;
+            }
+        }).ToList();
+        if (stillRunning.Count > 0)
+        {
+            throw new InvalidOperationException("旧的 Codex 进程未能关闭。为避免账号状态不一致，已停止自动重启流程。");
         }
 
         foreach (var path in launchPaths)
@@ -656,8 +744,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 UseShellExecute = true
             });
         }
+    }
 
-        return launchPaths.Count > 0;
+    private static IReadOnlyCollection<string> CollectLaunchPaths(IReadOnlyCollection<Process> processes)
+    {
+        var launchPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in processes)
+        {
+            var path = TryGetProcessPath(process);
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                launchPaths.Add(path);
+            }
+        }
+
+        return launchPaths;
     }
 
     private static string? TryGetProcessPath(Process process)
