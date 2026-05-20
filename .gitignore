@@ -1,0 +1,27 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build output
+bin/
+obj/
+**/bin/
+**/obj/
+
+# Publish output
+publish/
+**/publish/
+**/single-exe/
+**/single-file/
+
+# .NET
+TestResults/
+*.nupkg
+*.snupkg
+
+# OS files
+Thumbs.db
+Desktop.ini

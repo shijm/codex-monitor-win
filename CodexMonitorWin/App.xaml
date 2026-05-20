@@ -1,0 +1,135 @@
+<Application x:Class="CodexMonitorWin.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:CodexMonitorWin.Converters">
+    <Application.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
+        <converters:EmptyStringToVisibilityConverter x:Key="EmptyStringToVisibilityConverter" />
+        <converters:VisibilityFilterTitleConverter x:Key="VisibilityFilterTitleConverter" />
+        <converters:ProgressBarValueToWidthConverter x:Key="ProgressBarValueToWidthConverter" />
+
+        <SolidColorBrush x:Key="TrayMenuBackground" Color="#D9FFFFFF" />
+        <SolidColorBrush x:Key="TrayMenuForeground" Color="#1A1C1C" />
+        <SolidColorBrush x:Key="TrayMenuMuted" Color="#5E6366" />
+        <SolidColorBrush x:Key="TrayMenuBorder" Color="#0D000000" />
+        <SolidColorBrush x:Key="TrayMenuHover" Color="#E2E2E2" />
+        <SolidColorBrush x:Key="TrayMenuIcon" Color="#0067C0" />
+        <SolidColorBrush x:Key="TrayMenuDanger" Color="#BA1A1A" />
+        <SolidColorBrush x:Key="TrayMenuDangerHover" Color="#FFFFE9E7" />
+        <SolidColorBrush x:Key="TrayMenuDivider" Color="#66C1C6D4" />
+
+        <Style x:Key="TrayMenuIconTextStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="{StaticResource TrayMenuIcon}" />
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" Value="Danger" />
+                        <Condition Binding="{Binding IsHighlighted, RelativeSource={RelativeSource AncestorType={x:Type MenuItem}}}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Foreground" Value="{StaticResource TrayMenuDanger}" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TrayContextMenuStyle" TargetType="{x:Type ContextMenu}">
+            <Setter Property="MinWidth" Value="196" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{StaticResource TrayMenuBackground}" />
+            <Setter Property="BorderBrush" Value="{StaticResource TrayMenuBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Microsoft YaHei" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource TrayMenuForeground}" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ContextMenu}">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="0,8"
+                                SnapsToDevicePixels="True">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="24"
+                                                  Direction="270"
+                                                  Opacity="0.12"
+                                                  ShadowDepth="8"
+                                                  Color="#000000" />
+                            </Border.Effect>
+                            <ItemsPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TrayMenuItemStyle" TargetType="{x:Type MenuItem}">
+            <Setter Property="Foreground" Value="{StaticResource TrayMenuForeground}" />
+            <Setter Property="Padding" Value="8,0,10,0" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type MenuItem}">
+                        <Border x:Name="ItemChrome"
+                                Margin="5,1"
+                                Background="Transparent"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <Grid MinHeight="{TemplateBinding MinHeight}"
+                                  Margin="{TemplateBinding Padding}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <ContentPresenter Grid.Column="0"
+                                                  ContentSource="Icon"
+                                                  HorizontalAlignment="Left"
+                                                  VerticalAlignment="Center"
+                                                  Width="16"
+                                                  Height="16" />
+                                <ContentPresenter Grid.Column="1"
+                                                  ContentSource="Header"
+                                                  RecognizesAccessKey="True"
+                                                  HorizontalAlignment="Left"
+                                                  VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemChrome" Property="Background" Value="{StaticResource TrayMenuHover}" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Tag" Value="Danger" />
+                                    <Condition Property="IsHighlighted" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="ItemChrome" Property="Background" Value="{StaticResource TrayMenuDangerHover}" />
+                                <Setter Property="Foreground" Value="{StaticResource TrayMenuDanger}" />
+                            </MultiTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TraySeparatorStyle" TargetType="{x:Type Separator}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Separator}">
+                        <Border Height="1"
+                                Margin="12,4"
+                                Background="{StaticResource TrayMenuDivider}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>

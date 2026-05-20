@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36717.8 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CodexMonitorWin", "CodexMonitorWin\CodexMonitorWin.csproj", "{C236F042-61AB-5094-EE16-4122FC5D84CE}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C236F042-61AB-5094-EE16-4122FC5D84CE}.Debug|x64.ActiveCfg = Debug|x64
+		{C236F042-61AB-5094-EE16-4122FC5D84CE}.Debug|x64.Build.0 = Debug|x64
+		{C236F042-61AB-5094-EE16-4122FC5D84CE}.Release|x64.ActiveCfg = Release|x64
+		{C236F042-61AB-5094-EE16-4122FC5D84CE}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {A24D1B53-4CBE-4FDD-BC19-35E2B0E6B347}
+	EndGlobalSection
+EndGlobal
